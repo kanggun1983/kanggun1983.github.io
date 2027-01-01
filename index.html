@@ -4890,5 +4890,51 @@ window.kQRCanvas=function(text,px,lv){var m=window.kQR(text,lv),quiet=4,size=m.n
         .catch(function () {});
     })();
   </script>
+    <script>
+    /* 화면 글자에서 이모지 빼기 (보이는 글만 바꾸고 보내는 글 · 주소는 그대로)
+       · ✓ ✕ ★ 같은 기호는 그대로 · 이모지만 있는 칸(아이콘)은 그대로 · 입력칸 · 글 고치는 칸 · data-keep-emoji 안은 안 건드림 */
+    (function () {
+        var CL = '(?:(?![\\u2713\\u2714\\u2715\\u2716\\u2717\\u2605\\u2606\\u2022\\u2192\\u2190])[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{2B50}\\u{2B55}\\u{2B06}\\u{2B07}\\u{23E9}-\\u{23FA}\\u{231A}\\u{231B}\\u{3297}\\u{3299}][\\u{FE0F}\\u{200D}\\u{20E3}\\u{1F3FB}-\\u{1F3FF}]*(?:[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}][\\u{FE0F}\\u{200D}\\u{20E3}\\u{1F3FB}-\\u{1F3FF}]*)*)';
+        var RX = new RegExp('(?:' + CL + ')+[ \\u00A0]?', 'gu'), HAS = new RegExp(CL, 'u');
+        var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, TITLE: 1 };
+        function clean(t) {
+            if (!t || !HAS.test(t)) return t;
+            var o = t.replace(RX, '').replace(/ {2,}/g, ' ');
+            if (!o.trim()) return t;   // 이모지만 있는 칸은 아이콘이라 그대로
+            if (/^\s/.test(t) === false) o = o.replace(/^\s+/, '');
+            return o;
+        }
+        function skipEl(el) {
+            for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+                if (SKIP[e.tagName] || e.isContentEditable || (e.hasAttribute && e.hasAttribute('data-keep-emoji'))) return true;
+            }
+            return false;
+        }
+        function doText(n) { if (n.parentElement && !skipEl(n.parentElement)) { var v = n.nodeValue, c = clean(v); if (c !== v) n.nodeValue = c; } }
+        function doAttr(el) {
+            if (el.nodeType !== 1 || skipEl(el)) return;
+            ['placeholder', 'title'].forEach(function (a) { var v = el.getAttribute(a); if (v) { var c = clean(v); if (c !== v) el.setAttribute(a, c); } });
+        }
+        function walk(root) {
+            if (!root) return;
+            if (root.nodeType === 3) return doText(root);
+            if (root.nodeType !== 1 || skipEl(root)) return;
+            doAttr(root);
+            var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), n;
+            while ((n = w.nextNode())) { if (n.nodeType === 3) doText(n); else doAttr(n); }
+        }
+        window.uiNoEmoji = clean;
+        var mo = new MutationObserver(function (list) {
+            for (var i = 0; i < list.length; i++) {
+                var m = list[i];
+                if (m.type === 'characterData') doText(m.target);
+                else if (m.type === 'attributes') doAttr(m.target);
+                else for (var j = 0; j < m.addedNodes.length; j++) walk(m.addedNodes[j]);
+            }
+        });
+        function start() { walk(document.body); mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title'] }); }
+        if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+    })();
+    </script>
 </body>
 </html>
